@@ -3,13 +3,28 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use featherboard::auth::github::GithubClientImpl;
+use featherboard::email::Mailer;
+use featherboard::error::AppError;
 use featherboard::{app_router, session_store};
+use lettre::Message;
 use std::sync::Arc;
 use tower::ServiceExt;
 use tower_sessions::Session;
 use tower_sessions_sqlx_store::SqliteStore;
 
 use crate::common::{test_db, test_environment};
+
+struct TestMailer;
+
+impl Mailer for TestMailer {
+    fn sender(&self) -> &str {
+        "test@example.com"
+    }
+
+    fn send(&self, _message: &Message) -> Result<(), AppError> {
+        Ok(())
+    }
+}
 
 async fn session_cookie(db: &sqlx::SqlitePool, user_id: i64) -> String {
     session_store(db).await;
@@ -35,6 +50,16 @@ async fn app(db: &sqlx::SqlitePool) -> axum::Router {
         db.clone(),
         session_store(db).await,
         None,
+        test_environment(),
+        GithubClientImpl::arc(),
+    )
+}
+
+async fn app_with_mailer(db: &sqlx::SqlitePool) -> axum::Router {
+    app_router(
+        db.clone(),
+        session_store(db).await,
+        Some(Arc::new(TestMailer)),
         test_environment(),
         GithubClientImpl::arc(),
     )
@@ -178,4 +203,93 @@ async fn admin_can_delete_and_merge_ideas() {
         .await
         .unwrap();
     assert_eq!(votes, 2);
+}
+
+#[tokio::test]
+async fn admin_status_and_changelog_actions_trigger_notifications_and_validate_ids() {
+    let db = test_db().await;
+    sqlx::query(
+        "INSERT INTO users (id, org_id, provider, provider_user_id, email, name, is_admin)
+         VALUES (1, 1, 'github', '1', 'admin@example.com', 'Admin', 1),
+                (2, 1, 'email', 'user@example.com', 'user@example.com', 'User', 0)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO ideas (id, org_id, title, description, user_id)
+         VALUES (10, 1, 'Status idea', 'A status idea description', 2)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO changelogs (id, org_id, title, description)
+         VALUES (30, 1, 'Release', 'Release description')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let cookie = session_cookie(&db, 1).await;
+    let app = app_with_mailer(&db).await;
+
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/default/ideas/10/status",
+            "POST",
+            &cookie,
+            "status=done",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/default/ideas/10/changelog",
+            "POST",
+            &cookie,
+            "changelog_id=not-a-number",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/default/ideas/10/changelog",
+            "POST",
+            &cookie,
+            "changelog_id=30",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+
+    let assigned: Option<i64> = sqlx::query_scalar("SELECT changelog_id FROM ideas WHERE id = 10")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(assigned, Some(30));
+
+    let response = app
+        .oneshot(request(
+            "/default/ideas/10/changelog",
+            "POST",
+            &cookie,
+            "changelog_id=",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+
+    let assigned: Option<i64> = sqlx::query_scalar("SELECT changelog_id FROM ideas WHERE id = 10")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(assigned, None);
 }
