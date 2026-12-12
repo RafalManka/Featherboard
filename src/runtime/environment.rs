@@ -135,7 +135,50 @@ fn required_env(name: &str) -> Result<String, ConfigError> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_allow_org_creation;
+    use super::{
+        ConfigError, Environment, SmtpConfig, StripeConfig, parse_allow_org_creation, required_env,
+    };
+    use std::env;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn with_clean_environment<T>(test: impl FnOnce() -> T) -> T {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let names = [
+            "DATABASE_URL",
+            "PORT",
+            "PUBLIC_URL",
+            "ALLOW_ORG_CREATION",
+            "SMTP_USER",
+            "SMTP_PASSWORD",
+            "SMTP_ADDRESS",
+            "SMTP_PORT",
+            "STRIPE_SECRET_KEY",
+            "STRIPE_PRICE_ID",
+            "STRIPE_WEBHOOK_SECRET",
+        ];
+        let previous: Vec<(&str, Option<String>)> = names
+            .iter()
+            .map(|name| (*name, env::var(name).ok()))
+            .collect();
+
+        for name in names {
+            // Environment mutation is synchronized by ENV_LOCK for the test process.
+            unsafe { env::remove_var(name) };
+        }
+
+        let result = test();
+
+        for (name, value) in previous {
+            match value {
+                Some(value) => unsafe { env::set_var(name, value) },
+                None => unsafe { env::remove_var(name) },
+            }
+        }
+
+        result
+    }
 
     #[test]
     fn organization_creation_is_disabled_by_default() {
@@ -149,5 +192,99 @@ mod tests {
         assert!(parse_allow_org_creation(Some("true")));
         assert!(parse_allow_org_creation(Some("TRUE")));
         assert!(parse_allow_org_creation(Some(" True ")));
+    }
+
+    #[test]
+    fn required_environment_values_are_trimmed_and_validated() {
+        with_clean_environment(|| {
+            assert!(matches!(
+                required_env("MISSING_ENV"),
+                Err(ConfigError::Missing(name)) if name == "MISSING_ENV"
+            ));
+
+            unsafe { env::set_var("EMPTY_ENV", "  ") };
+            assert!(matches!(
+                required_env("EMPTY_ENV"),
+                Err(ConfigError::Empty(name)) if name == "EMPTY_ENV"
+            ));
+
+            unsafe { env::set_var("VALUE_ENV", "  value  ") };
+            assert_eq!(required_env("VALUE_ENV").unwrap(), "value");
+        });
+    }
+
+    #[test]
+    fn smtp_configuration_handles_disabled_partial_valid_and_invalid_values() {
+        with_clean_environment(|| {
+            assert!(SmtpConfig::load().unwrap().is_none());
+
+            unsafe { env::set_var("SMTP_USER", "smtp-user") };
+            assert!(matches!(
+                SmtpConfig::load(),
+                Err(ConfigError::Missing(name)) if name == "SMTP_PASSWORD"
+            ));
+
+            unsafe {
+                env::set_var("SMTP_PASSWORD", "password");
+                env::set_var("SMTP_ADDRESS", "mail.example.com");
+                env::set_var("SMTP_PORT", "not-a-port");
+            }
+            assert!(matches!(
+                SmtpConfig::load(),
+                Err(ConfigError::InvalidPort(name)) if name == "SMTP_PORT"
+            ));
+
+            unsafe { env::set_var("SMTP_PORT", "587") };
+            let smtp = SmtpConfig::load().unwrap().unwrap();
+            assert_eq!(smtp.sender, "smtp-user");
+            assert_eq!(smtp.password, "password");
+            assert_eq!(smtp.smtp, "mail.example.com");
+            assert_eq!(smtp.port, 587);
+        });
+    }
+
+    #[test]
+    fn stripe_configuration_handles_disabled_partial_and_valid_values() {
+        with_clean_environment(|| {
+            assert!(StripeConfig::load().unwrap().is_none());
+
+            unsafe { env::set_var("STRIPE_SECRET_KEY", "secret") };
+            assert!(matches!(
+                StripeConfig::load(),
+                Err(ConfigError::Missing(name)) if name == "STRIPE_PRICE_ID"
+            ));
+
+            unsafe {
+                env::set_var("STRIPE_PRICE_ID", "price");
+                env::set_var("STRIPE_WEBHOOK_SECRET", "webhook");
+            }
+            let stripe = StripeConfig::load().unwrap().unwrap();
+            assert_eq!(stripe.secret_key, "secret");
+            assert_eq!(stripe.price_id, "price");
+            assert_eq!(stripe.webhook_secret, "webhook");
+        });
+    }
+
+    #[test]
+    fn environment_loads_defaults_and_normalizes_public_url() {
+        with_clean_environment(|| {
+            unsafe {
+                env::set_var("PUBLIC_URL", " https://example.com/// ");
+                env::set_var("PORT", "3100");
+                env::set_var("DATABASE_URL", "sqlite:test.db");
+                env::set_var("ALLOW_ORG_CREATION", " TRUE ");
+            }
+
+            let environment = Environment::load().unwrap();
+            assert_eq!(environment.database_url, "sqlite:test.db");
+            assert_eq!(environment.port, 3100);
+            assert_eq!(
+                environment.public_url.as_deref(),
+                Some("https://example.com")
+            );
+            assert!(environment.smtp.is_none());
+            assert!(environment.stripe.is_none());
+            assert!(environment.allow_org_creation);
+        });
     }
 }
