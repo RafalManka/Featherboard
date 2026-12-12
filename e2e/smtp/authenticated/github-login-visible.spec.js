@@ -1,4 +1,5 @@
 const {test, expect} = require('@playwright/test');
+const {waitForMagicLink} = require('../../helpers');
 
 test('GitHub login is visible when configured', async ({page}) => {
     await page.goto('/acme-e2e/login');
@@ -37,4 +38,20 @@ test('GitHub login is visible when configured', async ({page}) => {
         'href',
         '/acme-e2e/auth/github',
     );
+
+    // Restore the shared admin session for the authenticated tests that run
+    // after this one. Logging out mutates the server-side session, not just
+    // this browser context.
+    await page.getByLabel('Email address').fill('admin@example.com');
+    await page
+        .getByRole('button', {name: 'Send me a sign-in link'})
+        .click();
+
+    const magicLink = await waitForMagicLink(
+        expect,
+        /http:\/\/127\.0\.0\.1:3101\/acme-e2e\/login\/check-email\/[a-zA-Z0-9-]+/,
+    );
+
+    await page.goto(magicLink);
+    await expect(page.getByLabel('Account menu')).toBeVisible();
 });
