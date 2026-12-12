@@ -47,9 +47,10 @@ cargo install cargo-llvm-cov --version 0.9.4
 cargo llvm-cov --workspace --all-features --summary-only
 ```
 
-The current baseline is approximately 50.81% line coverage. Coverage work is
-ongoing; the target is 100% meaningful application-code coverage, with browser
-tests continuing to cover real user journeys that line coverage cannot express.
+The initial baseline was 56.58% line coverage and 50.81% region coverage.
+Coverage work is ongoing; the target is 100% meaningful application-code
+coverage, with browser tests continuing to cover real user journeys that line
+coverage cannot express.
 
 Pull requests run the Rust checks and full non-Stripe Playwright suite on Ubuntu. Pushes to `master` also build the release binary and verify the Docker image.
 
