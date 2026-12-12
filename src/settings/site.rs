@@ -1,8 +1,8 @@
 use crate::AppState;
-use crate::admin::is_admin;
 use crate::auth::github::github_callback_url;
 use crate::billing::{BillingView, get_billing_view};
 use crate::error::AppError;
+use crate::feedback::is_admin;
 use crate::org::CurrentOrg;
 use crate::templates::{HtmlTemplate, Layout};
 use askama::Template;

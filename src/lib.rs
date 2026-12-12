@@ -1,12 +1,9 @@
-pub mod admin;
 pub mod auth;
 pub mod billing;
-pub mod changelog;
-pub mod comments;
 pub mod email;
 pub mod environment;
 pub mod error;
-pub mod ideas;
+pub mod feedback;
 pub mod models;
 pub mod org;
 mod plan;

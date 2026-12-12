@@ -1,9 +1,8 @@
 use crate::AppState;
 use crate::auth::{auth_router, login::login_router, setup::setup_router};
 use crate::billing::{subscriptions_router, webhooks_router};
-use crate::changelog::changelog_router;
 use crate::error::AppError;
-use crate::ideas::{ideas_router, list_ideas, roadmap};
+use crate::feedback::{changelog_router, ideas_router, list_ideas, roadmap};
 use crate::settings::settings_router;
 use crate::static_assets;
 use axum::Router;

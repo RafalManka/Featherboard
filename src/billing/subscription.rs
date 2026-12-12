@@ -1,7 +1,7 @@
 use super::BillingStatus;
 use crate::AppState;
-use crate::admin::is_admin;
 use crate::error::AppError;
+use crate::feedback::is_admin;
 use crate::models::SubscriptionStatus;
 use crate::org::CurrentOrg;
 use crate::plan::Plan;
