@@ -1,12 +1,11 @@
 use crate::AppState;
 use crate::auth::{auth_router, login::login_router, setup::setup_router};
+use crate::billing::{subscriptions_router, webhooks_router};
 use crate::changelog::changelog_router;
 use crate::error::AppError;
 use crate::ideas::{ideas_router, list_ideas, roadmap};
 use crate::settings::settings_router;
 use crate::static_assets;
-use crate::subscription::subscriptions_router;
-use crate::webhooks::webhooks_router;
 use axum::Router;
 #[cfg(feature = "e2e")]
 use axum::extract::Path;
@@ -106,7 +105,7 @@ async fn e2e_set_billing_status(
         return Ok(StatusCode::BAD_REQUEST);
     };
 
-    crate::subscription::upsert_from_stripe(
+    crate::billing::upsert_from_stripe(
         &state.db,
         org_id,
         &format!("e2e-customer-{org_id}"),

@@ -1,6 +1,6 @@
 pub mod admin;
 pub mod auth;
-mod billing;
+pub mod billing;
 pub mod changelog;
 pub mod comments;
 pub mod email;
@@ -15,10 +15,8 @@ pub mod server;
 mod settings;
 mod state;
 pub mod static_assets;
-pub mod subscription;
 pub mod templates;
 pub mod validation;
-pub mod webhooks;
 
 pub use router::app_router;
 pub use state::{AppState, session_store};

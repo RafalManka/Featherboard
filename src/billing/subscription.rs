@@ -1,6 +1,6 @@
+use super::BillingStatus;
 use crate::AppState;
 use crate::admin::is_admin;
-use crate::billing::BillingStatus;
 use crate::error::AppError;
 use crate::models::SubscriptionStatus;
 use crate::org::CurrentOrg;
