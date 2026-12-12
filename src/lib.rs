@@ -1,11 +1,12 @@
 pub mod auth;
 pub mod billing;
 pub mod domain;
-pub mod email;
 pub mod feedback;
+pub mod notifications;
 pub mod runtime;
 mod settings;
 pub use domain::{models, org, plan, validation};
+pub use notifications::email;
 
 pub mod web;
 
