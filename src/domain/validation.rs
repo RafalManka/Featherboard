@@ -17,3 +17,35 @@ pub fn validate_len(value: &str, field: &str, min: usize, max: usize) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::validate_len;
+
+    #[test]
+    fn accepts_values_inside_inclusive_bounds() {
+        assert_eq!(validate_len("abc", "Title", 3, 5), Ok(()));
+        assert_eq!(validate_len("abcde", "Title", 3, 5), Ok(()));
+    }
+
+    #[test]
+    fn rejects_values_below_minimum() {
+        assert_eq!(
+            validate_len("ab", "Title", 3, 5),
+            Err("Title must be at least 3 characters".to_string())
+        );
+    }
+
+    #[test]
+    fn rejects_values_above_maximum() {
+        assert_eq!(
+            validate_len("abcdef", "Title", 3, 5),
+            Err("Title must be at most 5 characters".to_string())
+        );
+    }
+
+    #[test]
+    fn counts_unicode_characters_instead_of_bytes() {
+        assert_eq!(validate_len("éé", "Name", 2, 2), Ok(()));
+    }
+}
